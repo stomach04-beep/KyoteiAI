@@ -3,6 +3,8 @@ package com.example.kyoteiai.ui.kit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -100,6 +102,47 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+// 7章 24 考え中ドット・25 コピー完了（2026-12-03）
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 表示の決まり（全アプリ共通の UI 部品）— 2026-10-23 導入。原本は _shared\UiKit.kt.template。
@@ -126,6 +169,8 @@ import kotlinx.coroutines.launch
  *     例外：見出し（とすぐ下のタブの列）と中身の境目には1本の線を引く（HeaderDivider・2026-10-24 ユーザー指示）
  *     例外2：Panel には細い枠線（1dp・補足色45%）を引く（2026-10-28。面の明るさの差だけでは境目が見えなかった）
  *     数字と英字だけ Inter（NumFont）。投資の一覧には1色の小さな推移グラフ（Sparkline）
+ *  6. 小さな動きは名前で選ぶ（2026-11-29・12-03 に考え中ドット・コピー完了）：シェイク・スケルトン・送信アニメなどは7章の部品、
+ *     標準部品で足りる動きと頼み方の例は UI_REFERENCE.md 39章の対応表
  */
 
 // ═══════════════════════════════════════════════════════════════
@@ -418,6 +463,8 @@ fun ToneChip(text: String, tone: Tone, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Bold,
         color = Sem.fg(tone),
         maxLines = 1,
+        // 幅が足りないとき黙って欠けないよう「…」を出す（2026-12-08 全アプリの文字欠け点検・APP_RULES C2）
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(Sem.bg(tone))
@@ -748,11 +795,15 @@ fun HeaderAppIcon(icon: Painter) {
     )
 }
 
+/** 横タブを等分に並べる枚数の上限。これを超えたら横に送れる列にする（5枚の等分では名前が欠けるため） */
+const val SCREEN_TABS_EVEN_MAX = 4
+
 /**
  * 見出しのすぐ下の横タブの列（2026-10-25 APP_RULES.md A2）。地は背景と同じ色、下に境目の線。
  * 見出しは ScreenHeader(divider = false) にして、線はこの列の下の1本だけにする。
  * タブ名は全角4文字まで・2〜5枚（決まり A3）。横スワイプは呼ぶ側の HorizontalPager で受ける。
- * 既存アプリで6枚以上残る場合だけ、文字を潰さないよう横に送れる列にする（新しいアプリでは作らない）
+ * 4枚までは等分に並べる。5枚以上は横に送れる列にする（2026-11-12 利用者承認：5枚を等分にすると
+ * 文字1.15倍の端末で3文字の名前が「増…」と欠けた。投資コンパス v1.3 の実機で確認してから原本へ取り込んだ）
  */
 @Composable
 fun ScreenTabs(
@@ -793,7 +844,7 @@ fun ScreenTabs(
             }
             HeaderDivider()
         }
-    } else if (titles.size <= 5) {
+    } else if (titles.size <= SCREEN_TABS_EVEN_MAX) {
         TabRow(
             selectedTabIndex = selected,
             containerColor = container,
@@ -1022,6 +1073,8 @@ fun ToneLabel(text: String, tone: Tone, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Bold,
         color = Sem.fg(tone),
         maxLines = 1,
+        // 幅が足りないとき黙って欠けないよう「…」を出す（2026-12-08・APP_RULES C2）
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surface)
@@ -1307,7 +1360,8 @@ fun StatusNotice(
                     // 左右の内側は TextButton の既定と同じ12dp（ボタンの幅を広げない＝題名を折らない）
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 ) {
-                    Text(actionLabel, fontWeight = FontWeight.Bold, maxLines = 1)
+                    // 黙って欠けないよう「…」を出す（2026-12-08・APP_RULES C2）
+                    Text(actionLabel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1439,13 +1493,706 @@ fun AppSnackbarHost(host: SnackbarHostState) {
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = cs.surface),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
                     ) {
-                        Text(label, fontWeight = FontWeight.Bold, maxLines = 1)
+                        // 黙って欠けないよう「…」を出す（2026-12-08・APP_RULES C2）
+                        Text(label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             },
         ) {
             // 文は1行（APP_RULES H6）。入りきらない分は…で切る（ボタンは右に残る）
             Text(data.visuals.message, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 7. 小さな動き（ボタンプレス・いいね／バッジ・スケルトン・ローディング完了・送信・スワイプ確定・シェイク・考え中ドット・コピー完了）
+//    2026-11-29 RainAlert の UiKitTrial で試作し、見本帳 MotionPreviewActivity を経て利用者が承認して原本へ移した。
+//    X の投稿「アプリの小さな動き16選」のうち、Material 3 の標準部品に無い7つ。16種類の対応表は UI_REFERENCE.md の 39章。
+//    2026-12-03 に「AIアプリ開発で使える小技アニメーション30選」から2つ（24 考え中ドット・25 コピー完了）を
+//    YouTube要約 Groq の UiKitTrial で試作し、実機確認と利用者の承認を経て足した（30項目の採否は
+//    Claud Code\android-motion-ideas-2026-12-03\30選の対応表.md）
+//    - 動きは 0.1〜0.4 秒。端末の「アニメーションを無効」では Compose が時間を0にするので、動かずに終わる
+//    - 振動は Android 標準の触覚（HapticFeedbackConstants）だけ使う。新しい権限は要らない
+// ═══════════════════════════════════════════════════════════════
+
+// ────────────────────────────────────────────────────────────────────
+// 12 シェイク：入力ミス・番号違いを左右の揺れ＋短い振動で知らせる（AppGuard v1.10 で利用者が確認済み）
+//   使い方: val shake = rememberShake()
+//           Text(..., modifier = Modifier.shake(shake))
+//           scope.launch { shake.play(view) }   // 違ったとき
+// ────────────────────────────────────────────────────────────────────
+
+/** 揺れの量（dp）を持つ入れ物。[play] で1回揺らす */
+class ShakeState internal constructor(internal val x: Animatable<Float, AnimationVector1D>) {
+    /** 約0.4秒・左右に3往復で小さくなる揺れ。[view] を渡すと「拒否」の短い振動も出す */
+    suspend fun play(view: android.view.View? = null) {
+        view?.performHapticFeedback(HapticFeedbackConstants.REJECT)
+        x.snapTo(0f)
+        x.animateTo(
+            targetValue = 0f,
+            animationSpec = keyframes {
+                durationMillis = 400
+                -14f at 50
+                14f at 110
+                -10f at 170
+                10f at 230
+                -5f at 300
+                5f at 350
+            },
+        )
+    }
+}
+
+@Composable
+fun rememberShake(): ShakeState = remember { ShakeState(Animatable(0f)) }
+
+/** 揺れを横のずれとして描く（並びは崩れない） */
+fun Modifier.shake(state: ShakeState): Modifier = graphicsLayer { translationX = state.x.value.dp.toPx() }
+
+// ────────────────────────────────────────────────────────────────────
+// 01 ボタンプレス：押している間だけ少し縮む（指の下で「押せた」と分かる）
+//   使い方: val src = remember { MutableInteractionSource() }
+//           Button(onClick = ..., interactionSource = src, modifier = Modifier.pressScale(src))
+// ────────────────────────────────────────────────────────────────────
+
+/** 押している間 [pressed] 倍（既定 0.96）に縮み、離すとばねで戻る */
+fun Modifier.pressScale(source: MutableInteractionSource, pressed: Float = 0.96f): Modifier = composed {
+    val isPressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        targetValue = if (isPressed) pressed else 1f,
+        animationSpec = spring(stiffness = 600f),
+        label = "pressScale",
+    )
+    graphicsLayer { scaleX = s; scaleY = s }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 03 いいねアニメ／13 通知バッジ：値が変わった瞬間にぽんと膨らんで戻る
+//   使い方: Icon(..., modifier = Modifier.popOnChange(liked))   // いいね
+//           Badge(modifier = Modifier.popOnChange(count)) { Text("$count") }   // 件数が増えた
+// ────────────────────────────────────────────────────────────────────
+
+/** [key] が変わるたびに 1 → [peak] → 1 倍（約0.3秒）。最初に描いたときは動かさない */
+fun Modifier.popOnChange(key: Any?, peak: Float = 1.3f): Modifier = composed {
+    val s = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        if (first) { first = false; return@LaunchedEffect }
+        s.snapTo(1f)
+        s.animateTo(1f, keyframes { durationMillis = 300; peak at 120 })
+    }
+    graphicsLayer { scaleX = s.value; scaleY = s.value }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 08 スケルトンスクリーン：画面全体を初めて読み込む間、中身の形の灰色の骨組みを先に出す
+//   UI_REFERENCE 31章：画面全体の読み込みは骨組み、カード1枚なら回転の印。枠だけの骨組みは使わない
+//   1秒未満で終わる読み込みでは出さない（DelayedLoading で包む・APP_RULES H3）
+//   使い方: DelayedLoading(loading && items.isEmpty()) { SkeletonList(rows = 5) }
+// ────────────────────────────────────────────────────────────────────
+
+/** 骨組みの面に、左から右へ流れる淡い光を重ねる（約1.2秒で1往き） */
+fun Modifier.skeleton(shape: Shape = RoundedCornerShape(6.dp)): Modifier = composed {
+    val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val shine = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    val t by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "shine",
+    )
+    this
+        .clip(shape)
+        .background(base)
+        .background(
+            Brush.linearGradient(
+                colors = listOf(base, shine, base),
+                start = Offset(t * 600f - 300f, 0f),
+                end = Offset(t * 600f + 300f, 0f),
+            )
+        )
+}
+
+/** 一覧の骨組み（丸い印＋2行の文字の形）を [rows] 行。読み上げは「読み込み中」と1回だけ言う */
+@Composable
+fun SkeletonList(rows: Int = 5, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Column(
+        modifier = modifier.semantics { contentDescription = "読み込み中" },
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        repeat(rows) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).skeleton(CircleShape))
+                Spacer(Modifier.width(12.dp))
+                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth(0.7f).height(14.dp).skeleton())
+                    Box(Modifier.fillMaxWidth(0.45f).height(12.dp).skeleton())
+                }
+            }
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 11 ローディング完了：回転の印が、終わったらチェック（失敗なら ✕）に替わる
+//   使い方: ProgressDone(state = if (busy) DoneState.Running else DoneState.Done)
+// ────────────────────────────────────────────────────────────────────
+
+/** 進み具合の3つの状態（待機は何も出さない） */
+enum class DoneState { Idle, Running, Done, Failed }
+
+/** [state] に合わせて 回転の印 → ✓（成功）／✕（失敗）を切り替える。✓ と ✕ はぽんと出る */
+@Composable
+fun ProgressDone(state: DoneState, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    AnimatedContent(
+        targetState = state,
+        transitionSpec = { (fadeIn(tween(150)) + scaleIn(spring(dampingRatio = 0.5f), initialScale = 0.6f)) togetherWith fadeOut(tween(100)) },
+        label = "progressDone",
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) { s ->
+        when (s) {
+            DoneState.Idle -> Box(Modifier.size(size))
+            DoneState.Running -> CircularProgressIndicator(Modifier.size(size * 0.85f), strokeWidth = 2.5.dp)
+            DoneState.Done -> Icon(Icons.Filled.Check, contentDescription = "完了", tint = Sem.fg(Tone.OK), modifier = Modifier.size(size))
+            DoneState.Failed -> Icon(Icons.Filled.Close, contentDescription = "失敗", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(size))
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 07 送信アニメ：押したボタン自体が「送信中…」→「✓ 送信しました」に替わり、少しして元に戻る
+//   保存・送信・書き出しなど、押した場所で結果を見せたいとき。画面下の知らせ（H6）と二重に出さない
+//   使い方: SendButton(label = "保存", doneLabel = "保存しました", state = st, onClick = { ... })
+//           st は呼ぶ側が Idle → Running → Done/Failed と進め、[onSettled] で Idle に戻す
+// ────────────────────────────────────────────────────────────────────
+
+/** 状態に合わせて文字と印が替わるボタン。Running の間は押せない。Done/Failed は [holdMs] 後に [onSettled] */
+@Composable
+fun SendButton(
+    label: String,
+    doneLabel: String,
+    state: DoneState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    failedLabel: String = "できませんでした",
+    holdMs: Long = 1500,
+    onSettled: () -> Unit = {},
+) {
+    val src = remember { MutableInteractionSource() }
+    LaunchedEffect(state) {
+        if (state == DoneState.Done || state == DoneState.Failed) {
+            kotlinx.coroutines.delay(holdMs)
+            onSettled()
+        }
+    }
+    Button(
+        onClick = onClick,
+        enabled = state != DoneState.Running,
+        interactionSource = src,
+        modifier = modifier.pressScale(src),
+    ) {
+        AnimatedContent(targetState = state, label = "sendButton") { s ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (s != DoneState.Idle) {
+                    ProgressDone(s, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    when (s) {
+                        DoneState.Idle -> label
+                        DoneState.Running -> "$label 中…"
+                        DoneState.Done -> doneLabel
+                        DoneState.Failed -> failedLabel
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 06 スワイプ確定：つまみを右端まで滑らせたときだけ実行する（押し間違いで困る操作向け）
+//   削除・全部消す・送金のような取り消せない操作に。ふだんの操作には使わない（手間が増える）
+//   途中で離すと戻る。右端で「確定」の振動。読み上げ（TalkBack）では2回タップで実行できるようにする
+//   使い方: SwipeToConfirm(text = "滑らせて全部削除", onConfirm = { ... })
+//   つまみの色：既定は primary。画面の主役でない所（履歴の欄の削除など）で目立ちすぎるときは控えめ色にする
+//     SwipeToConfirm(..., thumbColor = MaterialTheme.colorScheme.secondaryContainer,
+//                    thumbContentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+//     赤（error 系）は使わない（赤は＋の色・警告と紛れる。APP_RULES の色の決まり）
+// ────────────────────────────────────────────────────────────────────
+
+/** 横長の溝の左につまみ。右端まで滑らせると [onConfirm]。実行後はつまみを左へ戻す */
+@Composable
+fun SwipeToConfirm(
+    text: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    // つまみの塗りと矢印の色（既定は今までどおり primary／onPrimary）
+    thumbColor: Color = MaterialTheme.colorScheme.primary,
+    thumbContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val thumb = 52.dp
+    val x = remember { Animatable(0f) }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(thumb + 8.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            // 読み上げ中は滑らせにくいので、2回タップ（クリックの合図）でも実行できるようにする
+            .semantics {
+                contentDescription = "$text（2回タップで実行）"
+                if (enabled) onClick(label = text) { onConfirm(); true }
+            },
+    ) {
+        val maxPx = with(density) { (maxWidth - thumb - 8.dp).toPx() }.coerceAtLeast(1f)
+        // 溝の文字（つまみが進むほど薄くする）
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 1f - (x.value / maxPx).coerceIn(0f, 1f)),
+            modifier = Modifier.align(Alignment.Center).padding(start = thumb),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Surface(
+            shape = CircleShape,
+            color = thumbColor,
+            modifier = Modifier
+                .padding(4.dp)
+                .offset { IntOffset(x.value.roundToInt(), 0) }
+                .size(thumb)
+                .draggable(
+                    enabled = enabled,
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceIn(0f, maxPx)) } },
+                    onDragStopped = {
+                        if (x.value >= maxPx * 0.95f) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            x.animateTo(maxPx, tween(80))
+                            onConfirm()
+                        }
+                        // 届かなければ・実行した後も左へ戻す
+                        x.animateTo(0f, spring(dampingRatio = 0.7f))
+                    },
+                ),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = thumbContentColor)
+            }
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 24 考え中ドット：AI の返事を待つ間、点を3つ順に跳ねさせる（2026-12-03 YouTube要約 Groq v1.9 で試作）
+//   回転の印（CircularProgressIndicator）の代わりに置く。待ちの印は画面に1か所だけ（H3）
+//   「〜が回答中...」の文は呼ぶ側で横に残す（点だけでは何を待っているか分からない）
+//   DelayedLoading で包み、1秒未満の待ちでは出さない（H3）
+//   端末の「アニメーションを無効」では点が止まって並ぶだけ（Compose が時間を0にする）
+//   使い方: DelayedLoading(loading = 待ち中) { Row { ThinkingDots(); Spacer(Modifier.width(10.dp)); Text("Groqが回答中...") } }
+// ────────────────────────────────────────────────────────────────────
+
+/** 3つの点が 0.15 秒ずつずれて上下に跳ねる。読み上げは「考え中」 */
+@Composable
+fun ThinkingDots(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    dot: Dp = 6.dp,
+) {
+    val t = rememberInfiniteTransition(label = "thinkingDots")
+    Row(
+        modifier = modifier.semantics { contentDescription = "考え中" },
+        horizontalArrangement = Arrangement.spacedBy(dot * 0.7f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(3) { i ->
+            // 1周 0.9 秒：前半 0.3 秒で上がって下り、残りは休む。点ごとに 0.15 秒遅らせる
+            val lift by t.animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = keyframes {
+                        durationMillis = 900
+                        0f at 0
+                        1f at 150
+                        0f at 300
+                        0f at 900
+                    },
+                    repeatMode = RepeatMode.Restart,
+                    initialStartOffset = StartOffset(i * 150),
+                ),
+                label = "dot$i",
+            )
+            Box(
+                Modifier
+                    .size(dot)
+                    .graphicsLayer {
+                        // 点の高さぶんだけ跳ねる。跳ねている間だけ少し濃くする
+                        translationY = -lift * dot.toPx()
+                        alpha = 0.45f + 0.55f * lift
+                    }
+                    .background(color, CircleShape)
+            )
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 25 コピー完了：コピーを押したら、そのボタンが1秒だけ「✓ コピー済み」に替わる（2026-12-03 YouTube要約 Groq v1.9 で試作）
+//   Toast も画面下の知らせ（H6）も出さない（押した場所で結果を見せる＝07 送信アニメと同じ考え方。二重に知らせない）
+//   07 SendButton は塗りのボタンで、横に並ぶ「共有」（枠線）や吹き出しの中の小さな文字ボタンと
+//   形がそろわないため、枠線（outlined=true）と文字だけ（false）の2つの形を持つ
+//   完了の文言は5文字前後にする（「コピーしました」は半幅で「コピーし」と黙って欠けた・2026-12-03 実機）
+//   ✓ の印は 11 と同じ ProgressDone（ぽんと出る）を使う
+//   使い方: CopyButton(text = 要約, clipLabel = "YouTube要約", modifier = Modifier.weight(1f))
+//           吹き出しの中: CopyButton(text = 回答, clipLabel = "AI回答", outlined = false)
+// ────────────────────────────────────────────────────────────────────
+
+/** 押すと [text] をクリップボードへ写し、[holdMs] の間だけ ✓ と [doneLabel] を出す */
+@Composable
+fun CopyButton(
+    text: String,
+    clipLabel: String,
+    modifier: Modifier = Modifier,
+    outlined: Boolean = true,
+    label: String = "コピー",
+    // Android 13 以降は OS も「コピーしました。」を出すので、ここは短い印で足りる
+    doneLabel: String = "コピー済み",
+    holdMs: Long = 1000,
+) {
+    val context = LocalContext.current
+    // 押した回数を鍵にして、続けて押しても毎回1秒数え直す
+    var copiedAt by remember { mutableStateOf(0) }
+    val done = copiedAt > 0
+    LaunchedEffect(copiedAt) {
+        if (copiedAt > 0) {
+            kotlinx.coroutines.delay(holdMs)
+            copiedAt = 0
+        }
+    }
+    val onClick = {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(clipLabel, text))
+        copiedAt += 1
+    }
+    // 中身：コピー済みの間だけ ✓ を前に出す。文字は「コピー」⇔「コピー済み」
+    val content: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (done) {
+                ProgressDone(DoneState.Done, size = if (outlined) 18.dp else 14.dp)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                if (done) doneLabel else label,
+                style = if (outlined) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                // 入りきらないときは黙って切らず「…」を付ける
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (outlined) {
+        // 左右の余白は標準の 24dp だと半幅で「コピー済」と欠けた（2026-12-03 実機・文字1.15倍）ので 12dp に詰める
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) { content() }
+    } else {
+        TextButton(
+            onClick = onClick,
+            modifier = modifier,
+            // 左は0にして、吹き出しの本文の左端と ✓ をそろえる（8dp だと右にずれた・2026-12-03 点検役）
+            contentPadding = PaddingValues(start = 0.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+        ) { content() }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 8. 変化と進み具合（前回からの変化の印・変わった値の光・なぞって読む・段の進み具合・残り時間の輪・全部済んだ締め）
+//    2026-11-29 RainAlert の UiKitTrial で試作し、見本帳 MotionPreviewActivity の 17〜23 を経て利用者が承認して原本へ移した。
+//    案の一覧・採否・Fable の意見は Claud Code\android-motion-ideas-2026-11-29\案の一覧.md。対応表は UI_REFERENCE.md の 39章
+//    - 動きは 0.1〜0.9 秒。端末の「アニメーションを無効」では Compose が時間を0にするので、動かずに終わる
+//    - 色は Sem（＋赤・−青＝B3）と Tone だけ。振動は 19 の長押しの合図（LONG_PRESS）だけ足す（APP_RULES H9）
+// ═══════════════════════════════════════════════════════════════
+// ────────────────────────────────────────────────────────────────────
+// 17 前回からの変化の印：前回開いたときから変わった行に、点と短い一言を出す
+//   前回の値を覚えるのはアプリ側（prefs など）。部品は「前回」と「今」を受け取って描くだけ（G7）
+//   使い方: val mark = changeSince(prev = 前回の値, now = 今の値, unit = "%")   // 変わっていなければ null
+//           ChangeMark(mark)
+//           段階が変わったとき: ChangeMark(toneChange("注意", "警戒", Tone.WARN))
+// ────────────────────────────────────────────────────────────────────
+
+/** 印に出す一言と、その色の向き */
+data class ChangeNote(val text: String, val tone: Tone)
+
+/**
+ * 数値の前回比を一言にする。前回が無い（初めて開いた）・表示の桁で同じなら null（印を出さない）。
+ * 色の向きは Sem.signTone（＋＝赤・−＝青。B3）に任せる
+ */
+fun changeSince(prev: Double?, now: Double?, decimals: Int = 1, unit: String = ""): ChangeNote? {
+    if (prev == null || now == null || prev.isNaN() || now.isNaN()) return null
+    val diff = now - prev
+    // 小数点が「,」になる言語設定でも toDouble できるよう Locale.US で整える
+    val shown = String.format(java.util.Locale.US, "%.${decimals}f", abs(diff))
+    if (shown.toDouble() == 0.0) return null
+    val sign = if (diff > 0) "＋" else "−"
+    return ChangeNote("前回比 $sign$shown$unit", Sem.signTone(diff))
+}
+
+/** 段階の変化を一言にする（同じ段階なら null）。色は新しい段階の色 */
+fun toneChange(prevName: String?, nowName: String, nowTone: Tone): ChangeNote? =
+    if (prevName == null || prevName == nowName) null else ChangeNote("前回 $prevName→$nowName", nowTone)
+
+/**
+ * 17 の「前回」：この画面を離れたとき（ON_PAUSE）に見えていた値を端末に覚え、次に開いたとき（ON_RESUME）の比べる相手として返す。
+ * 初めて開いたときは null（印を出さない）。値は文字列で覚える（数値は toDoubleOrNull で戻す・段階は名前のまま）。
+ * どのアプリも同じきまりで「前回」を決めるため、ここ1か所に置く（APP_RULES H9）
+ *   使い方: val prev = rememberLastSeen("home_rows", rows.associate { it.id to "${it.value}|${it.stage}" })
+ *           ChangeMark(changeSince(prev?.get(id)?.substringBefore('|')?.toDoubleOrNull(), 今の値))
+ * @param name 画面ごとの名前（アプリの中で重ならないように）
+ * @param current いま画面に見えている値（行の id → 値）。空のとき（読み込み前）は覚えない
+ */
+@Composable
+fun rememberLastSeen(name: String, current: Map<String, String>): Map<String, String>? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("uikit_last_seen", android.content.Context.MODE_PRIVATE) }
+    var prev by remember(name) { mutableStateOf<Map<String, String>?>(null) }
+    val latest by androidx.compose.runtime.rememberUpdatedState(current)
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner, name) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                // 開いた（戻ってきた）とき：前回離れたときの値を読み直す
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> prev = prefs.getString(name, null)?.let { raw ->
+                    runCatching {
+                        val o = org.json.JSONObject(raw)
+                        o.keys().asSequence().associateWith { k -> o.getString(k) }
+                    }.getOrNull()
+                }
+                // 離れるとき：いま見えている値を覚える（読み込み前の空は覚えない）
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> if (latest.isNotEmpty()) {
+                    prefs.edit().putString(name, org.json.JSONObject(latest as Map<*, *>).toString()).apply()
+                }
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return prev
+}
+
+/** 小さな点＋一言（12sp）。null なら何も出さない。現れるときだけすっと出る */
+@Composable
+fun ChangeMark(note: ChangeNote?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(visible = note != null, enter = fadeIn(tween(250)), exit = fadeOut(tween(150)), modifier = modifier) {
+        val n = note ?: return@AnimatedVisibility
+        val color = if (n.tone == Tone.NORMAL) MaterialTheme.colorScheme.onSurfaceVariant else Sem.fg(n.tone)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(5.dp))
+            // 2行まで折り返す。1行だと幅の狭い行で「前回比 -0…」と数字が「…」で消えていた（2026-12-08 MacroAlert・APP_RULES C2）
+            Text(n.text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 18 変わった値を一瞬光らせる：更新で値が変わった行の地を、うっすら色づけてすっと消す
+//   数字そのものは動かさない（主役の数字の動きは H4 の AnimatedNumber だけ）。▲▼と符号は必ず残す（B3）
+//   色は前日比の向き（Sem.sign）。危険の赤（B4）に見えないよう、濃さは peakAlpha（既定 0.18）まで
+//   使い方: Row(Modifier.flashOnChange(key = 値, color = Sem.sign(前日比))) { ... }
+// ────────────────────────────────────────────────────────────────────
+
+/** [key] が変わるたびに地を 0 → [peakAlpha] → 0（約0.9秒）。最初に描いたときは光らせない */
+fun Modifier.flashOnChange(key: Any?, color: Color, peakAlpha: Float = 0.18f): Modifier = composed {
+    val a = remember { Animatable(0f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        if (first) { first = false; return@LaunchedEffect }
+        a.snapTo(0f)
+        a.animateTo(0f, keyframes { durationMillis = 900; peakAlpha at 120 })
+    }
+    drawBehind {
+        if (a.value > 0f) drawRoundRect(color.copy(alpha = a.value), cornerRadius = CornerRadius(8.dp.toPx()))
+    }
+}
+
+
+// ────────────────────────────────────────────────────────────────────
+// 19 グラフを指でなぞって値を読む（スクラブ）：長押ししてからなぞると、その時点の値と縦線が出る
+//   すぐ横に動かすと横タブ（A2 の HorizontalPager）が移ってしまうので、長押しを合図にする
+//   長押しが効いた瞬間だけ標準の触覚（LONG_PRESS）。なぞっている間は振動しない（Android の触覚の指針：頻繁なものは控える）
+//   読み上げは呼ぶ側が Modifier.chartSummary(...) で一文を付ける（H5）
+//   既にあるグラフに足す: var i by remember { mutableStateOf<Int?>(null) }
+//                         Canvas(Modifier.scrubIndex(count = 点の数) { i = it }) { …; i?.let { 縦線と点を描く } }
+//   新しく描く:           ScrubChart(values, labels, format = { "%.1f℃".format(it) }, modifier = Modifier.chartSummary("…"))
+// ────────────────────────────────────────────────────────────────────
+
+/**
+ * 長押し→横になぞる指の位置を「何番目の点か」（0〜[count]-1）にして [onIndex] へ渡す。指を離すと null。
+ * 点は左端から右端まで等間隔に並んでいる前提（折れ線・棒グラフ）
+ */
+fun Modifier.scrubIndex(count: Int, onIndex: (Int?) -> Unit): Modifier = composed {
+    val view = LocalView.current
+    pointerInput(count) {
+        if (count < 1) return@pointerInput
+        // x 座標 → 何番目の点か
+        fun toIndex(x: Float): Int =
+            if (count == 1) 0 else ((x / size.width) * (count - 1)).roundToInt().coerceIn(0, count - 1)
+        detectDragGesturesAfterLongPress(
+            onDragStart = { o -> view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onIndex(toIndex(o.x)) },
+            onDrag = { change, _ -> change.consume(); onIndex(toIndex(change.position.x)) },
+            onDragEnd = { onIndex(null) },
+            onDragCancel = { onIndex(null) },
+        )
+    }
+}
+
+/** 折れ線＋なぞった所の値。[labels] は values と同じ数（日付など）。2点未満なら何も描かない */
+@Composable
+fun ScrubChart(
+    values: List<Double>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    height: Dp = 140.dp,
+    format: (Double) -> String = { "%.1f".format(it) },
+    hint: String = "長押ししてから横になぞると値が出ます",
+) {
+    if (values.size < 2 || labels.size != values.size) return
+    var idx by remember { mutableStateOf<Int?>(null) }
+    val line = MaterialTheme.colorScheme.primary
+    val guide = MaterialTheme.colorScheme.onSurfaceVariant
+    val lo = values.min()
+    val hi = values.max()
+    val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    Column(modifier.fillMaxWidth()) {
+        // なぞっている所の値（なぞっていないときは使い方の一言）。高さを固定して下のグラフが上下に動かないようにする
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+            val i = idx
+            if (i == null) {
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = guide, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                // ラベルと値を分ける：幅が足りないときはラベルだけ「…」で縮め、数字は欠けさせない
+                // （1つの Text に「ラベル　値」と入れると、全角空白の後ろ＝値が丸ごと消えていた型・2026-12-08）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        labels[i], style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text("　" + format(values[i]), style = MaterialTheme.typography.bodyMedium.num(), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().height(height).scrubIndex(values.size) { idx = it }) {
+            val stepX = size.width / (values.size - 1)
+            fun y(v: Double): Float = (size.height * (1 - (v - lo) / span)).toFloat().coerceIn(2f, size.height - 2f)
+            for (k in 1 until values.size) {
+                drawLine(line, Offset(stepX * (k - 1), y(values[k - 1])), Offset(stepX * k, y(values[k])), strokeWidth = 2.dp.toPx())
+            }
+            val i = idx
+            if (i != null) {
+                val x = stepX * i
+                drawLine(guide.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                drawCircle(line, radius = 5.dp.toPx(), center = Offset(x, y(values[i])))
+            }
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 21 目標までの段の進み具合（ゴール勾配）：決まった回数に区切った帯の、済んだ段だけを塗る
+//   「6回に分けて買う」「今日のタスク 3/5」のように、数える対象が決まっているときだけ使う
+//   内訳の帯（G5 の ToneDistBar）とは別物：こちらは「何段目まで済んだか」。10段を超えると細すぎるので使わない
+//   使い方: StepProgress(done = 3, total = 6, label = "買い戻し")
+// ────────────────────────────────────────────────────────────────────
+
+/** [total] 個の角丸の箱。済んだ段は左から塗りが満ちる（約0.4秒）。読み上げは「買い戻し 6回中3回済み」 */
+@Composable
+fun StepProgress(done: Int, total: Int, modifier: Modifier = Modifier, label: String = "", unit: String = "回") {
+    if (total <= 0) return
+    val fill = MaterialTheme.colorScheme.primary
+    val empty = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    Column(
+        modifier.fillMaxWidth().semantics { contentDescription = "$label ${total}${unit}中${done.coerceIn(0, total)}${unit}済み" },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("$label ${done.coerceIn(0, total)} / $total $unit", style = MaterialTheme.typography.bodyMedium.num())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (k in 0 until total) {
+                // 段ごとの塗りの割合（0〜1）。済んだ段は1へ満ちる
+                val p by animateFloatAsState(if (k < done) 1f else 0f, tween(400), label = "step$k")
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(empty)
+                        .drawBehind { drawRect(fill, size = size.copy(width = size.width * p)) },
+                )
+            }
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 22 残り時間の輪（カウントダウン）：スヌーズのように「いつ鳴るか」が確かな待ちだけに使う
+//   自動取得の「次の更新まで」には使わない（OS の都合で実行時刻がずれ、輪が嘘になる）
+//   失敗後の再試行の秒読みにも使わない（UI_REFERENCE 31章）
+//   使い方: CountdownRing(remainingMs = 終わる時刻 - 今, totalMs = スヌーズの長さ)   // 呼ぶ側が1秒ごとに今を進める
+// ────────────────────────────────────────────────────────────────────
+
+/** 減っていく輪と真ん中の「4:59」。0 になったら輪は空・文字は「0:00」 */
+@Composable
+fun CountdownRing(remainingMs: Long, totalMs: Long, modifier: Modifier = Modifier, size: Dp = 72.dp) {
+    val left = remainingMs.coerceIn(0L, totalMs.coerceAtLeast(1L))
+    val frac = left.toFloat() / totalMs.coerceAtLeast(1L)
+    // 1秒ごとの段差をなめらかにつなぐ（輪が1秒ずつかくかく減らないように）
+    val p by animateFloatAsState(frac, tween(950), label = "countdown")
+    val sec = ((left + 999) / 1000).toInt()
+    val text = "%d:%02d".format(sec / 60, sec % 60)
+    Box(modifier.size(size).semantics { contentDescription = "残り $text" }, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            progress = { p },
+            modifier = Modifier.size(size),
+            strokeWidth = 5.dp,
+            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+        )
+        Text(text, style = MaterialTheme.typography.titleMedium.num())
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────
+// 23 全部済んだときの小さな締め（ピークエンド）：今日の分が全部済んだ空の画面に、大きめの ✓ と一言
+//   既存の ProgressDone（✓）を空の状態に置き、現れるときにぽんと出す。紙吹雪のような派手な動きはしない
+//   空の画面の決まり（31章：何が起きたか＋次の手がかり）に合わせ、[sub] に次の予定などを書く
+//   使い方: AllDone(visible = tasks.isNotEmpty() && tasks.all { it.done }, title = "今日はぜんぶ済みました", sub = "次は 12/1（月）")
+// ────────────────────────────────────────────────────────────────────
+
+/** [visible] になったとき、✓ が膨らんで出て文が続く（約0.4秒） */
+@Composable
+fun AllDone(visible: Boolean, title: String, modifier: Modifier = Modifier, sub: String? = null) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f), initialScale = 0.7f),
+        exit = fadeOut(tween(150)),
+        modifier = modifier,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ProgressDone(DoneState.Done, size = 48.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
