@@ -15,11 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,13 +66,16 @@ private enum class SortMode(val label: String) {
  * - どのソートでも締切を過ぎたレースは末尾へ回す（薄く表示）。
  * - 各行タップでレース詳細へ遷移。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     state: FeedUiState,
     hotOnly: Boolean,
     onHotOnlyChange: (Boolean) -> Unit,
     onRaceClick: (RacePred) -> Unit,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    // 下に引いたときの取り直し（古さに関係なく取りに行く・2026-12-10 v2.14）
+    onRefresh: () -> Unit = {}
 ) {
     // ── C'成立レースの集合（picks.json から本日分を読む）──────────
     //  EvPickWorkerが締切前オッズでC'条件（EV≥1.2・確率≥0.2）成立を観測すると
@@ -133,6 +138,16 @@ fun TodayScreen(
     // 上に出す知らせ（取得の失敗・今日の予想が無い。2026-11-11 APP_RULES H1）
     val notice = feedNotice(state.feed?.date, state.fromRemote, state.loading, today, state.lastAttemptFailed)
 
+    // 2026-12-10 v2.14（C5）：画面を下に引いて予想を取り直す（UI_REFERENCE 39章の14・標準の PullToRefreshBox）。
+    // 11-29 に13本へ入れた型と同じ（見本 SectorHeatmap・RainAlert）。上から降りる輪は「引いたとき」だけ出す
+    // （起動時・裏から戻ったときの自動取得は従来どおり DelayedLoading の印だけ）。取得中に引いても二重に取らない
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
+    PullToRefreshBox(
+        isRefreshing = pulled && state.loading,
+        onRefresh = { if (!state.loading) { pulled = true; onRefresh() } },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(modifier = Modifier.fillMaxSize()) {
 
         // ── 取得の失敗の知らせ（2026-11-11 UiKit 6章 StatusNotice）──────────
@@ -213,12 +228,18 @@ fun TodayScreen(
             //  取れなかったときは上の知らせが伝えるので、ここには何も出さない
             //  ※予想があれば取り直し中でも一覧を出したままにする（以前は読み込み中なら一覧ごと回転の印に替えていた）
             state.feed == null -> {
-                DelayedLoading(loading = state.loading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
+                // 予想が無くても下に引いて取り直せるよう、スクロールできる一覧（1行だけ）にする（v2.14）。
+                // 行の高さは fillParentMaxSize で画面いっぱいにし、読み込みの印は従来どおり真ん中に出す
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillParentMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DelayedLoading(loading = state.loading) {
+                                CircularProgressIndicator()
+                            }
+                        }
                     }
                 }
             }
@@ -266,6 +287,7 @@ fun TodayScreen(
             }
         }
     }
+    } // PullToRefreshBox の終わり
 }
 
 /** レース一覧本体（締切済みはどのソートでも末尾）。cprimeKeys = C'成立レースの "場-R" 集合 */
@@ -302,15 +324,20 @@ private fun RaceList(
     }
 
     if (sorted.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (hotOnly) "狙い目レースはありません" else "レースがありません",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        // 0件でも下に引いて取り直せるよう、スクロールできる一覧（1行だけ）にする（v2.14）
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item {
+                Box(
+                    modifier = Modifier.fillParentMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (hotOnly) "狙い目レースはありません" else "レースがありません",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         return
     }
