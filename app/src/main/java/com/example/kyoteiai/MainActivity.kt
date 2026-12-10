@@ -198,6 +198,18 @@ fun AppRoot(
     val vm: FeedViewModel = viewModel()
     val state by vm.uiState.collectAsState()
 
+    // 裏から戻ったとき（ON_RESUME）に、最後に取得を試みてから10分より古ければ予想を取り直す
+    //  （2026-12-10 v2.14・B15。以前は開いたときの1回だけ）。取得中は ViewModel 側で何もしない。
+    //  レース詳細・設定を開いていても効くよう、下の早期 return より前に置く。見本は SectorHeatmap の MainActivity
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refreshIfStale()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // 結果（着順・的中判定）の ViewModel
     val resultVm: ResultViewModel = viewModel()
     val resultState by resultVm.uiState.collectAsState()
@@ -319,7 +331,9 @@ fun AppRoot(
                     // 一覧タップは従来どおり手動オッズ取得（自動取得は通知経由のみ）
                     onRaceClick = { autoFetchOdds = false; selectedFeedDate = state.feed?.date; selectedRace = it },
                     // 知らせの「再試行」で予想を取り直す（2026-11-11。以前は取り直す手段が無かった）
-                    onRetry = { vm.load() }
+                    onRetry = { vm.load() },
+                    // 下に引いて更新（2026-12-10 v2.14・C5）：古さに関係なく取り直す
+                    onRefresh = { vm.load() }
                 )
                 PAGE_RESULTS -> ResultScreen(
                     state = resultState,
