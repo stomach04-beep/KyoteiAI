@@ -38,8 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.kyoteiai.EvPickWorker
 import com.example.kyoteiai.HotRaceWorker
+import com.example.kyoteiai.MAIN_TABS
 import com.example.kyoteiai.SectionHeader
 import com.example.kyoteiai.ui.kit.ScreenHeader
+import com.example.kyoteiai.ui.kit.TabOrderCard
 import com.example.kyoteiai.ui.theme.AppPalettes
 import com.example.kyoteiai.ui.theme.ThemePrefs
 
@@ -385,6 +387,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // ══════════════════════════════════════════════════════════════
+            // 主画面の横タブの並び順（2026-12-13 APP_RULES.md A9）
+            // ══════════════════════════════════════════════════════════════
+            TabOrderCard("main", MAIN_TABS)
 
             Spacer(modifier = Modifier.height(24.dp))
 

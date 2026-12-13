@@ -54,6 +54,8 @@ import com.example.kyoteiai.ui.kit.LocalUiMessages
 import com.example.kyoteiai.ui.kit.UiMessages
 import com.example.kyoteiai.ui.kit.HeaderAppIcon
 import com.example.kyoteiai.ui.kit.HeaderBackdrop
+import com.example.kyoteiai.ui.kit.KeepTabOnReorder
+import com.example.kyoteiai.ui.kit.rememberTabOrder
 import androidx.compose.ui.res.painterResource
 import com.example.kyoteiai.ui.kit.ScreenHeader
 import com.example.kyoteiai.ui.kit.ScreenTabs
@@ -177,10 +179,12 @@ class MainActivity : ComponentActivity() {
 }
 
 // 主画面の横タブの名前（2026-10-25 APP_RULES.md A2・A5。下タブ 今日／結果／カレンダー／設定 から、設定を歯車へ移した）。
-// 並び順＝ページ番号（0=今日・1=結果・2=カレンダー）。タブ名の一覧はここ1か所だけ
-private val MAIN_TABS = listOf("今日", "結果", "カレンダー")
+// 元の番号（0=今日・1=結果・2=カレンダー）。タブ名の一覧はここ1か所だけ。
+// 表示の並び順は設定画面で入れ替えられる（2026-12-13 A9）。ここは既定の並びで、名前は並び順の保存の目印も兼ねる
+// （設定画面から参照するので private を外した）
+val MAIN_TABS = listOf("今日", "結果", "カレンダー")
 
-// 結果タブのページ番号（開いたときに結果を取得する判定に使う）
+// 結果タブの元の番号（開いたときに結果を取得する判定に使う。表示の位置とは order で変換する）
 private const val PAGE_RESULTS = 1
 
 /**
@@ -216,6 +220,9 @@ fun AppRoot(
 
     // ページの位置はここで覚える（設定やレース詳細から戻っても直前のタブのまま。2026-10-25 APP_RULES.md A5）
     val pager = rememberPagerState(pageCount = { MAIN_TABS.size })
+    // 利用者が決めたタブの並び（表示の位置 → 元の番号）。並べ替えても開いていたタブのままにする
+    val order = rememberTabOrder("main", MAIN_TABS)
+    KeepTabOnReorder(pager, order)
     val scope = rememberCoroutineScope()
     // 歯車から開く設定画面を表示中か
     var showSettings by remember { mutableStateOf(false) }
@@ -277,8 +284,9 @@ fun AppRoot(
     //  日付は同一日なら安定なので、タブ切替や初回表示でだけ1回走る。
     //  2026-10-25：タブの判定を「止まったページ」（settledPage）に置き換えた（取得の中身は従来どおり）。
     //  currentPage だと「今日→カレンダー」の送りの途中で結果ページを通過しただけでも走るため
+    //  2026-12-13：並び順を入れ替えられるようにしたので、止まった位置を元の番号に直してから比べる
     LaunchedEffect(pager.settledPage, state.feed?.date) {
-        if (pager.settledPage == PAGE_RESULTS && state.feed != null) {
+        if (order.getOrNull(pager.settledPage) == PAGE_RESULTS && state.feed != null) {
             resultVm.loadResults(state.feed)
         }
     }
@@ -317,13 +325,15 @@ fun AppRoot(
                 GearButton(onClick = { showSettings = true })
             }
             // 見出しのすぐ下の横タブ（押しても横スワイプでも移れる）
-            ScreenTabs(MAIN_TABS, pager.currentPage, transparent = true) { i ->
+            // 名前は利用者が決めた並びで出す
+            ScreenTabs(order.map { MAIN_TABS[it] }, pager.currentPage, transparent = true) { i ->
                 scope.launch { pager.animateScrollToPage(i) }
             }
         }
         // ── コンテンツ領域（残り全部） ─────────────────────────
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
-            when (page) {
+        // 中身は元の番号で振り分ける。key を元の番号にして、並べ替えても各タブの状態を取り違えない
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { order[it] }) { page ->
+            when (order[page]) {
                 0 -> TodayScreen(
                     state = state,
                     hotOnly = hotOnly,
