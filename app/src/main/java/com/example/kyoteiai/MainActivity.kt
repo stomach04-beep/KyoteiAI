@@ -55,6 +55,7 @@ import com.example.kyoteiai.ui.kit.UiMessages
 import com.example.kyoteiai.ui.kit.HeaderAppIcon
 import com.example.kyoteiai.ui.kit.HeaderBackdrop
 import com.example.kyoteiai.ui.kit.KeepTabOnReorder
+import com.example.kyoteiai.ui.kit.TabOrderLongPress
 import com.example.kyoteiai.ui.kit.rememberTabOrder
 import androidx.compose.ui.res.painterResource
 import com.example.kyoteiai.ui.kit.ScreenHeader
@@ -326,8 +327,11 @@ fun AppRoot(
             }
             // 見出しのすぐ下の横タブ（押しても横スワイプでも移れる）
             // 名前は利用者が決めた並びで出す
-            ScreenTabs(order.map { MAIN_TABS[it] }, pager.currentPage, transparent = true) { i ->
-                scope.launch { pager.animateScrollToPage(i) }
+            // 長押ししてそのまま左右に動かすと並び替わる（共通部品 TabOrder・APP_RULES A9）
+            TabOrderLongPress("main", MAIN_TABS) {
+                ScreenTabs(order.map { MAIN_TABS[it] }, pager.currentPage, transparent = true) { i ->
+                    scope.launch { pager.animateScrollToPage(i) }
+                }
             }
         }
         // ── コンテンツ領域（残り全部） ─────────────────────────
