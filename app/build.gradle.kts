@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -34,7 +36,7 @@ android {
         //   狙い目レース通知は実際に出せたときだけ「通知済み」に記録する
         // v2.4（2026-10-23）表示の決まり UiKit を今日タブ・結果画面に適用（見た目だけ。計算は不変）
         // v2.5（2026-10-24）: 収支・回収率の色（プラス緑・マイナス赤）を手直し前の仕様に戻した（ユーザー指示）
-        versionCode = 22
+        versionCode = 23
         // 2026-10-24 v2.6: 見出し（アプリ名など上の部分）と中身の境目に1本の線を入れた（ユーザー指示・機能は変更なし）
         // 2026-10-25 v2.7: 下タブをやめ見出し下の横タブ（今日／結果／カレンダー・横スワイプ可）＋設定は歯車に。収支の色を＋赤・−青に（APP_RULES.md A2・A5・B3）
         // 2026-11-01 v2.9: 見出しの左にアプリアイコン、見出しとタブの後ろに Gemini で描いた絵を敷いた（案3-3・UiKit の HeaderBackdrop／HeaderAppIcon）
@@ -45,7 +47,8 @@ android {
         // 2026-12-10 v2.14: 裏から戻ったとき最後の取得から10分より古ければ予想を取り直す（B15・needFeedRefresh）、
         //   今日タブを下に引いて取り直せるようにした（C5・PullToRefreshBox）
         // 2026-12-13 v2.15: 主画面のタブの並び順を設定画面で入れ替えられるようにした（共通部品 TabOrder・APP_RULES.md A9）
-        versionName = "2.16"
+        // 2026-12-22 v2.17: PC の画面試験で見つけた崩れの直し（今日の一覧のレース名が「…」・結果の見出しと払戻の欠けと割れ・数字の途中の改行）
+        versionName = "2.17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -88,4 +91,31 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// ---- PC の画面試験の土台（AndroidStudioProjects の pc_screen_setup.py が入れた。スマホに入る物は変わらない） ----
+android {
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // この PC は空きメモリが少ないので上限を決める。固まったときは10分で打ち切る
+                it.maxHeapSize = "1024m"
+                it.maxParallelForks = 1
+                // スマホと同じ字体で描く（字体は phone_font.py が作る）
+                val phoneFonts = File(System.getProperty("user.home"), ".pc-screen-fonts")
+                if (File(phoneFonts, "fonts").isDirectory) it.classpath = files(phoneFonts) + it.classpath
+                it.timeout.set(Duration.ofMinutes(10))
+                // 試験で本当に動いた部品の記録。変えた画面が試験に入っているかを quiet_install.py が見る
+                it.jvmArgs("-Xlog:class+load=info:file=build/pc-classes.log")
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
