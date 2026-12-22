@@ -4,6 +4,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -215,7 +217,7 @@ fun TodayScreen(
                 modifier = Modifier.padding(horizontal = 16.dp)
             ) {
                 Text(
-                    text = text,
+                    text = NoBreak.numbers(text),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp)
@@ -365,6 +367,7 @@ private fun RaceList(
  * 左：場名 R番号・締切時刻・本命名／右：確信度バッジ。
  * 締切済みは全体を薄く表示（feedback_compose_last_checked_pattern の考え方）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RaceRow(
     race: RacePred,
@@ -396,54 +399,57 @@ private fun RaceRow(
             LaneSquare(lane = race.topLane)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 2026-12-22 v2.17：場名とR番号が「…」になって読めなかった（文字1.0倍でも）。
+                //  入らないときは締切を次の行へ送る。本命の選手名も省略せず次の行へ送る
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "${race.stadiumName} ${race.raceNo}R",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
                     // 締切済みは危険ではないので赤にしない（2026-10-23 UiKit：赤は危険だけ）。
                     // 行全体と同じく薄くして「もう終わった」ことを示す
                     Text(
                         text = if (past) "締切済み ${race.deadline}" else "締切 ${race.deadline}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                        maxLines = 1
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
-                Text(
-                    text = "本命 ${race.topLane}号艇 ${race.topName}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("本命 ${race.topLane}号艇", race.topName).forEach { part ->
+                        Text(
+                            text = part,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            // ◎C'バッジ（締切前オッズで買い条件が成立したレース）。
-            // 2026-10-23 UiKit：隣の確信度◎（primary の塗り）と色で見分けられなかったため、
-            // primary の枠線だけの札にして「形」で区別する
-            if (cprime) {
-                Text(
-                    text = "◎C'",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            // 確信度バッジ
-            Box(contentAlignment = Alignment.Center) {
-                // 締切済みは薄くする（Boxごとにalphaは掛けられないので色で対応済み）
+            // 右の札は縦に積む（2026-12-22 v2.17：横に並べると左の文字の幅が足りなくなる）
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // ◎C'バッジ（締切前オッズで買い条件が成立したレース）。
+                // 2026-10-23 UiKit：隣の確信度◎（primary の塗り）と色で見分けられなかったため、
+                // primary の枠線だけの札にして「形」で区別する
+                if (cprime) {
+                    Text(
+                        text = "◎C'",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                // 確信度バッジ
                 ConfidenceBadge(topProb = race.topProb)
             }
         }

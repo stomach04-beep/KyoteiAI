@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kyoteiai.data.EvPolicy
 import com.example.kyoteiai.data.NotifLogRepository
@@ -185,7 +188,7 @@ private fun LedgerSection(ledger: LedgerUiState, resultRows: List<ResultRow>) {
             LedgerLineView(
                 label = "実戦",
                 detail = "${ledger.real.points}点 的中${ledger.real.hits}" +
-                    if (ledger.real.pending > 0) "（結果待ち${ledger.real.pending}）" else "",
+                    if (ledger.real.pending > 0) NoBreak.keep("（結果待ち${ledger.real.pending}）") else "",
                 ratePercent = ledger.real.ratePercent,
                 hasData = ledger.real.points > 0
             )
@@ -193,7 +196,7 @@ private fun LedgerSection(ledger: LedgerUiState, resultRows: List<ResultRow>) {
             LedgerLineView(
                 label = "C'仮想",
                 detail = "${ledger.virtual.points}点 的中${ledger.virtual.hits}" +
-                    if (ledger.virtual.pending > 0) "（結果待ち${ledger.virtual.pending}）" else "",
+                    if (ledger.virtual.pending > 0) NoBreak.keep("（結果待ち${ledger.virtual.pending}）") else "",
                 ratePercent = ledger.virtual.ratePercent,
                 hasData = ledger.virtual.points > 0
             )
@@ -203,7 +206,7 @@ private fun LedgerSection(ledger: LedgerUiState, resultRows: List<ResultRow>) {
             LedgerLineView(
                 label = "判定対象",
                 detail = "${ledger.judge.points}点 的中${ledger.judge.hits}" +
-                    if (ledger.judge.pending > 0) "（結果待ち${ledger.judge.pending}）" else "",
+                    if (ledger.judge.pending > 0) NoBreak.keep("（結果待ち${ledger.judge.pending}）") else "",
                 ratePercent = ledger.judge.ratePercent,
                 hasData = ledger.judge.points > 0
             )
@@ -273,7 +276,8 @@ private fun LedgerLineView(label: String, detail: String, ratePercent: Double, h
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(86.dp)
+            // 文字を大きくしても「A参考(今日)」が割れないように、幅も文字の倍率で広げる
+            modifier = Modifier.width(86.dp * LocalDensity.current.fontScale)
         )
         Text(
             text = detail,
@@ -320,11 +324,12 @@ private fun HistorySection(history: List<PickRecord>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "◎確定レースの履歴（${history.size}件）",
+                    text = NoBreak.numbers("◎確定レースの履歴（${history.size}件）"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
+                    // 2026-12-22 v2.17：1行だと文字1.3倍で件数が「…」になった
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)  // 開閉ラベルを押し出さない
                 )
@@ -464,9 +469,9 @@ private fun HistoryRowView(p: PickRecord) {
             )
             // 例: AIは38%と予想、オッズ12.9倍 → 期待値5.03
             Text(
-                text = "AIは%d%%と予想、オッズ%.1f倍 → 期待値%.2f".format(
+                text = NoBreak.numbers("AIは%d%%と予想、オッズ%.1f倍 → 期待値%.2f".format(
                     (p.prob * 100).toInt(), p.odds, p.ev
-                ),
+                )),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -609,32 +614,43 @@ private fun SummaryHeader(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // 取得中は進捗（m件中n件完了）を優先表示し、固まっていないことを伝える。
             //  取得が終われば的中率＋最終取得時刻に切り替わる。
             val subText = if (loading && totalCount > 0) {
-                "取得中 ${totalCount}件中 ${processedCount}件完了（的中率 ${rate}%）"
+                "取得中 ${totalCount}件中 ${processedCount}件完了" + NoBreak.keep("（的中率 ${rate}%）")
             } else {
                 "的中率 ${rate}%" +
-                    (if (lastUpdated != null) "（最終取得 $lastUpdated）" else "")
+                    (if (lastUpdated != null) NoBreak.keep("（最終取得 $lastUpdated）") else "")
             }
+            // 2026-12-22 v2.17：更新ボタンと補足を数字の下の段へ。横に3つ並べると文字を大きくしたとき
+            //  「本日の的／中」と割れ、最終取得の時刻が「…」で読めなかった。
+            //  ラベルは狭いとき「本日の／的中」の切れ目だけで折る
             HeroStat(
-                label = "本日の的中",
+                label = NoBreak.keep("本日の") + "\u200B" + NoBreak.keep("的中"),
                 value = hitCount.toString(),
-                unit = "/ ${decidedCount}レース",
-                sub = subText,
-                modifier = Modifier.weight(1f)
+                unit = "/ ${decidedCount}レース"
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            // 更新ボタン。取得中は押せない形にするだけで、回転の印には替えない（2026-11-11 APP_RULES H3：印は画面に1か所）。
-            //  取得中であることは左の「取得中 m件中n件完了」が伝える。以前は押した瞬間にボタンが回転の印に替わっていた
-            Button(onClick = onRefresh, enabled = !loading) {
-                Text("更新")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = NoBreak.numbers(subText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                // 更新ボタン。取得中は押せない形にするだけで、回転の印には替えない（2026-11-11 APP_RULES H3：印は画面に1か所）。
+                //  取得中であることは左の「取得中 m件中n件完了」が伝える。以前は押した瞬間にボタンが回転の印に替わっていた
+                Button(onClick = onRefresh, enabled = !loading) {
+                    Text("更新")
+                }
             }
         }
     }
@@ -704,29 +720,36 @@ private fun ResultRowCard(row: ResultRow) {
  * 1着艇だけ艇色の四角を付けて分かりやすくし、続けて 2着・3着 を数字で示す。
  * 払戻金額が取れていれば末尾に添える。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActualOrderRow(first: Int, second: Int, third: Int, payout3t: Int?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = "着順 ",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        // 1着だけ艇色の小さな四角で強調
-        SmallLaneChip(lane = first)
-        Text(
-            text = " - $second - $third",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        // 3連単の払戻金額（取れたときだけ）
-        if (payout3t != null) {
-            Spacer(modifier = Modifier.width(8.dp))
+    // 2026-12-22 v2.17：払戻が「123,450／円」と割れていた。入らないときは払戻を丸ごと次の行へ送る
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = "3連単 ${Fmt.yen(payout3t.toDouble())}",  // 例: 3連単 12,340円
+                text = "着順 ",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // 1着だけ艇色の小さな四角で強調
+            SmallLaneChip(lane = first)
+            Text(
+                text = " - $second - $third",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        // 3連単の払戻金額（取れたときだけ）
+        if (payout3t != null) {
+            Text(
+                text = NoBreak.keep("3連単 ${Fmt.yen(payout3t.toDouble())}"),  // 例: 3連単 12,340円
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterVertically)
             )
         }
     }
@@ -740,7 +763,8 @@ private fun SmallLaneChip(lane: Int) {
     val textColor = if (lane == 1 || lane == 5) Color.Black else Color.White
     Box(
         modifier = Modifier
-            .size(20.dp)
+            // 中の数字が欠けないように、四角も文字の倍率で広げる
+            .size(20.dp * LocalDensity.current.fontScale)
             .clip(RoundedCornerShape(5.dp))
             .background(bg)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(5.dp)),

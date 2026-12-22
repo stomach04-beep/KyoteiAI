@@ -87,9 +87,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             // ══════════════════════════════════════════════════════════════
             SectionHeader(
                 title = "EV狙い目通知（◎1点・2段階）",
-                subtitle = "C'条件（EV≥1.2・確率≥0.2）成立で「候補」を通知し、締切3分前に最新オッズで" +
+                subtitle = NoBreak.numbers("C'条件（EV≥1.2・確率≥0.2）成立で「候補」を通知し、締切3分前に最新オッズで" +
                     "自動再判定→同じ通知を「◎確定」か「見送りへ変更」に更新します。" +
-                    "実オッズ検証: 6月122%・5月145%（1日15件まで）"
+                    "実オッズ検証: 6月122%・5月145%（1日15件まで）")
             )
             Spacer(modifier = Modifier.height(8.dp))
             Card(
@@ -131,9 +131,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 SectionHeader(
                     title = "判定対象のみ通知",
-                    subtitle = "ONにすると、事前登録した判定対象（C'≦5倍・昼）の◎だけを通知します。" +
+                    subtitle = NoBreak.numbers("ONにすると、事前登録した判定対象（C'≦5倍・昼）の◎だけを通知します。" +
                         "「参考」の◎は鳴りません。※記録とオッズ収集はこの設定に関係なく" +
-                        "これまでどおり全部続きます（データは一切減りません）"
+                        "これまでどおり全部続きます（データは一切減りません）")
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(

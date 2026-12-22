@@ -403,7 +403,8 @@ private fun ExpectedValueSection(
         },
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text("このレースの投票へ（テレボート）")
+        // 狭いときは「（テレボート）」を丸ごと次の行へ（「テレボー／ト」と割れていた）
+        Text("このレースの投票へ" + NoBreak.keep("（テレボート）"))
     }
     Spacer(modifier = Modifier.height(8.dp))
 }
@@ -497,7 +498,8 @@ private fun WinEvRowView(row: WinEvRow) {
                 )
             } else {
                 Text(
-                    text = "${row.lane}号　予測${(row.prob * 100).toInt()}% × オッズ${formatOdds(row.odds)}",
+                    // 2026-12-22 v2.17：「オッズ」と数値が別の行にならないように、まとめて折り返す
+                    text = "${row.lane}号　予測${(row.prob * 100).toInt()}% × " + NoBreak.keep("オッズ${formatOdds(row.odds)}"),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
@@ -523,7 +525,7 @@ private fun TrifectaEvRowView(row: TrifectaEvRow) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${row.combo}　予測${formatPercent1(row.prob)} × オッズ${formatOdds(row.odds)}",
+                text = "${row.combo}　予測${formatPercent1(row.prob)} × " + NoBreak.keep("オッズ${formatOdds(row.odds)}"),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
