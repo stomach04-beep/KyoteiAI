@@ -313,6 +313,23 @@ class PcScreenTest {
         })
     }
 
+    /** 夜の一番長い値（的中87／144レース）。確定結果は端末の控えに先に書いて、取得を待たない */
+    @Test
+    fun results_many() {
+        val list = (1..144).map { i ->
+            PcSample.races[0].copy(stadium = "%02d".format(11 + (i - 1) / 12), raceNo = 1 + (i - 1) % 12)
+        }
+        val ymd = PcSample.today.toString().replace("-", "")
+        val edit = context.getSharedPreferences("result_cache", Context.MODE_PRIVATE).edit()
+        list.forEachIndexed { i, r ->
+            edit.putString("$ymd-${r.stadium}-${r.raceNo}", if (i < 87) "1,3,5,123450,140" else "2,3,5,1230,140")
+        }
+        edit.commit()
+        assertClean(shootAll("results_many", listOf("/ 144レース", "87"), before = {
+            FakeFeedRepo.result = remote(PcSample.feed(list = list))
+        }) { openResults(); await(DONE) })
+    }
+
     /** 記録が1つも無い・締切を過ぎたレースも無い */
     @Test
     fun results_empty() = assertClean(shootAll("results_empty", listOf("まだ終了したレースがありません", "まだ記録がありません", "まだ通知の記録がありません"), tall = 1500, before = {
