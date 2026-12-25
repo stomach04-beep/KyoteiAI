@@ -74,15 +74,12 @@ class PcScreenTest {
 
     /**
      * 分かっていて許す疑いか（bad は「画面_明暗_倍率 疑い」）。増やすときは理由を書く。
-     * ① 横タブ「カレンダー」の1.3倍だけの欠け：タブの列は共通部品 ScreenTabs（原本は _shared）なのでアプリ側で直さない。
-     *    利用者のスマホの1.15倍では欠けない
-     * ② 今日タブの締切済みの行の薄い文字（比2.2〜2.7）：2026-10-23 に「締切済みは薄くして、もう終わったことを示す」と決めた見た目
-     * ③ 画面下の知らせは中身の上に重ねて出す物なので、下の文字との重なり（購入を記録した直後だけ）
+     * ① 今日タブの締切済みの行の薄い文字（比2.2〜2.7）：2026-10-23 に「締切済みは薄くして、もう終わったことを示す」と決めた見た目
+     * ② 画面下の知らせは中身の上に重ねて出す物なので、下の文字との重なり（購入を記録した直後だけ）
      */
     private fun allowed(bad: String): Boolean {
         val screen = bad.substringBefore(' ')
         val what = bad.substringAfter(' ')
-        if (what == "CUT「カレンダー」" && screen.endsWith("_130")) return true
         if (screen.startsWith("detail_recorded_") && what.startsWith("OVERLAP") && what.contains("記録しました")) return true
         return screen.startsWith("today_") && PAST_PALE.matches(what)
     }
@@ -354,15 +351,15 @@ class PcScreenTest {
         await("取得中")
     })
 
-    // ---- カレンダー ----
+    // ---- 開催場 ----
 
     @Test
-    fun calendar() = assertClean(shootAll("calendar", listOf("初レース締切", "見本湖")) { tap("カレンダー") })
+    fun calendar() = assertClean(shootAll("calendar", listOf("初レース締切", "見本湖")) { tap("開催場") })
 
     @Test
     fun calendar_empty() = assertClean(shootAll("calendar_empty", listOf("本日開催の情報がありません"), before = {
         FakeFeedRepo.result = remote(null, fromRemote = false)
-    }) { tap("カレンダー") })
+    }) { tap("開催場") })
 
     // ---- レース詳細 ----
 
