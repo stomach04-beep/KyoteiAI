@@ -1,5 +1,6 @@
 package com.example.kyoteiai.ui
 
+import com.example.kyoteiai.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +111,7 @@ fun ResultScreen(
             when {
                 // フィード自体がまだ無い（今日タブが未取得）
                 !feedLoaded -> item {
-                    CenterHint("予想データがありません。先に「今日」タブを開いてください")
+                    EmptyNote(R.drawable.ic_ill_document, "予想データがありません。\n先に「今日」タブを開いてください")
                 }
                 // 取得中（かつ表示できる行がまだ無い）
                 //  2026-11-11：印は1秒続いたときだけ出す（APP_RULES H3。短い取得でちらっと出て消えるのをなくす）
@@ -126,7 +127,7 @@ fun ResultScreen(
                 }
                 // 締切超過レースがまだ無い（本日これから）
                 state.rows.isEmpty() -> item {
-                    CenterHint("まだ終了したレースがありません")
+                    EmptyNote(R.drawable.ic_ill_flag, "まだ終了したレースがありません")
                 }
                 // 一覧表示
                 else -> items(state.rows) { row ->
@@ -135,21 +136,6 @@ fun ResultScreen(
                 }
             }
         }
-    }
-}
-
-/** スクロール内に出す薄いヒント文（空状態用） */
-@Composable
-private fun CenterHint(message: String) {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

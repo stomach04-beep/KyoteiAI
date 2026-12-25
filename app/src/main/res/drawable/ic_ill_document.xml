@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 予想データが未取得（紙）。自作の線画（2026-12-25）。色は黒で書き、画面側の tint で塗る -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13.500 3.500H6v17h12V8ZM13.500 3.500V8H18M9 12.500h6M9 16h6"/>
+</vector>

@@ -342,6 +342,12 @@ class PcScreenTest {
         FakeFeedRepo.result = remote(null, fromRemote = false)
     }) { openResults() })
 
+    /** 同じ画面を縦長で（文字1.3倍だと一言が画面の下に隠れて、折れ方を見られないため。2026-12-25） */
+    @Test
+    fun results_no_feed_tall() = assertClean(shootAll("results_no_feed_tall", listOf("先に「今日」タブを開いてください"), tall = 1000, before = {
+        FakeFeedRepo.result = remote(null, fromRemote = false)
+    }) { openResults() })
+
     /** 着順の取得中 */
     @Test
     fun results_loading() = assertClean(shootAll("results_loading", listOf("取得中"), before = {
