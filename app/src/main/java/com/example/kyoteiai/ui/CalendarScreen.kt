@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.kyoteiai.ui.kit.TabInfoBar
 
 /**
- * 「カレンダー」タブ：本日開催の競艇場を一覧表示する。
+ * 「開催場」タブ：本日開催の競艇場を一覧表示する。
  *
  * ※ 月間カレンダーは将来対応。v1は本日開催場の一覧のみ。
  * 各行：場名 / レース数 / 初レースの締切時刻。

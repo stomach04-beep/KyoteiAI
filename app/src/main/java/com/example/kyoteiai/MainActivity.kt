@@ -56,6 +56,7 @@ import com.example.kyoteiai.ui.kit.HeaderAppIcon
 import com.example.kyoteiai.ui.kit.HeaderBackdrop
 import com.example.kyoteiai.ui.kit.KeepTabOnReorder
 import com.example.kyoteiai.ui.kit.TabOrderLongPress
+import com.example.kyoteiai.ui.kit.KeepOrderOfRenamedTabs
 import com.example.kyoteiai.ui.kit.rememberTabOrder
 import androidx.compose.ui.res.painterResource
 import com.example.kyoteiai.ui.kit.ScreenHeader
@@ -180,17 +181,17 @@ class MainActivity : ComponentActivity() {
 }
 
 // 主画面の横タブの名前（2026-10-25 APP_RULES.md A2・A5。下タブ 今日／結果／カレンダー／設定 から、設定を歯車へ移した）。
-// 元の番号（0=今日・1=結果・2=カレンダー）。タブ名の一覧はここ1か所だけ。
+// 元の番号（0=今日・1=結果・2=開催場。2026-12-25 に「カレンダー」から改名＝月の表は無いため）。タブ名の一覧はここ1か所だけ。
 // 表示の並び順は設定画面で入れ替えられる（2026-12-13 A9）。ここは既定の並びで、名前は並び順の保存の目印も兼ねる
 // （設定画面から参照するので private を外した）
-val MAIN_TABS = listOf("今日", "結果", "カレンダー")
+val MAIN_TABS = listOf("今日", "結果", "開催場")
 
 // 結果タブの元の番号（開いたときに結果を取得する判定に使う。表示の位置とは order で変換する）
 private const val PAGE_RESULTS = 1
 
 /**
  * 画面全体のルート。
- * 見出し（アプリ名＋歯車）→横タブ3枚（今日・結果・カレンダー）→横スワイプで切り替わるページ、
+ * 見出し（アプリ名＋歯車）→横タブ3枚（今日・結果・開催場）→横スワイプで切り替わるページ、
  * ＋歯車から開く設定画面と「今日」からのレース詳細遷移を管理する。
  * 詳細を開いている間は selectedRace を持ち、戻るで一覧へ復帰する。
  */
@@ -222,6 +223,8 @@ fun AppRoot(
     // ページの位置はここで覚える（設定やレース詳細から戻っても直前のタブのまま。2026-10-25 APP_RULES.md A5）
     val pager = rememberPagerState(pageCount = { MAIN_TABS.size })
     // 利用者が決めたタブの並び（表示の位置 → 元の番号）。並べ替えても開いていたタブのままにする
+    // 改名したタブの位置を、利用者が並べ替えた順のまま引き継ぐ（2026-12-25）
+    KeepOrderOfRenamedTabs("main", mapOf("カレンダー" to "開催場"))
     val order = rememberTabOrder("main", MAIN_TABS)
     KeepTabOnReorder(pager, order)
     val scope = rememberCoroutineScope()
@@ -284,7 +287,7 @@ fun AppRoot(
     //  loadResults が数秒おきに再起動→DNSを叩き続ける無限ロードになっていたため。
     //  日付は同一日なら安定なので、タブ切替や初回表示でだけ1回走る。
     //  2026-10-25：タブの判定を「止まったページ」（settledPage）に置き換えた（取得の中身は従来どおり）。
-    //  currentPage だと「今日→カレンダー」の送りの途中で結果ページを通過しただけでも走るため
+    //  currentPage だと「今日→開催場」の送りの途中で結果ページを通過しただけでも走るため
     //  2026-12-13：並び順を入れ替えられるようにしたので、止まった位置を元の番号に直してから比べる
     LaunchedEffect(pager.settledPage, state.feed?.date) {
         if (order.getOrNull(pager.settledPage) == PAGE_RESULTS && state.feed != null) {
